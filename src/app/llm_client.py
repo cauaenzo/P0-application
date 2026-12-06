@@ -1,14 +1,17 @@
-
 import requests
 
-from app.config import load_llm_config
+from app.config import LLMConfig, load_llm_config
 
 
 class LLMClientError(Exception):
     """Representa erros durante a comunicação com o serviço de LLM."""
 
 
-def prepare_request(system_prompt: str, user_text: str, config):
+def prepare_request(
+    system_prompt: str,
+    user_text: str,
+    config: LLMConfig
+):
     """Prepara os dados necessários para a requisição."""
 
     endpoint = f"{config.base_url.rstrip('/')}/chat/completions"
@@ -25,7 +28,8 @@ def prepare_request(system_prompt: str, user_text: str, config):
             {"role": "user", "content": user_text}
         ],
         "stream": False,
-        "max_tokens": 2048
+        "max_tokens": config.max_tokens,
+        "temperature": config.temperature,
     }
 
     return endpoint, headers, payload
@@ -67,7 +71,7 @@ def generate_response(system_prompt: str, user_text: str) -> str:
             endpoint,
             headers=headers,
             json=payload,
-            timeout=60
+            timeout=config.timeout
         )
 
         response.raise_for_status()
