@@ -1,6 +1,12 @@
+
+import logging
+
 import requests
 
 from app.config import LLMConfig, load_llm_config
+
+
+logger = logging.getLogger(__name__)
 
 
 class LLMClientError(Exception):
@@ -66,6 +72,8 @@ def generate_response(system_prompt: str, user_text: str) -> str:
         config
     )
 
+    logger.info("Enviando requisição ao serviço de LLM.")
+
     try:
         response = requests.post(
             endpoint,
@@ -114,4 +122,8 @@ def generate_response(system_prompt: str, user_text: str) -> str:
             "Ocorreu um erro durante a comunicação com o serviço."
         ) from error
 
-    return parse_response(response)
+    content = parse_response(response)
+
+    logger.info("Requisição ao serviço de LLM concluída com sucesso.")
+
+    return content
