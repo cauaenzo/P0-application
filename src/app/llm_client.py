@@ -1,14 +1,23 @@
 
+import logging
+
 import requests
 
-from app.config import load_llm_config
+from app.config import LLMConfig, load_llm_config
+
+
+logger = logging.getLogger(__name__)
 
 
 class LLMClientError(Exception):
     """Representa erros durante a comunicação com o serviço de LLM."""
 
 
-def prepare_request(system_prompt: str, user_text: str, config):
+def prepare_request(
+    system_prompt: str,
+    user_text: str,
+    config: LLMConfig
+):
     """Prepara os dados necessários para a requisição."""
 
     endpoint = f"{config.base_url.rstrip('/')}/chat/completions"
@@ -25,7 +34,8 @@ def prepare_request(system_prompt: str, user_text: str, config):
             {"role": "user", "content": user_text}
         ],
         "stream": False,
-        "max_tokens": 2048
+        "max_tokens": config.max_tokens,
+        "temperature": config.temperature,
     }
 
     return endpoint, headers, payload
@@ -62,12 +72,14 @@ def generate_response(system_prompt: str, user_text: str) -> str:
         config
     )
 
+    logger.info("Enviando requisição ao serviço de LLM.")
+
     try:
         response = requests.post(
             endpoint,
             headers=headers,
             json=payload,
-            timeout=60
+            timeout=config.timeout
         )
 
         response.raise_for_status()
@@ -110,4 +122,8 @@ def generate_response(system_prompt: str, user_text: str) -> str:
             "Ocorreu um erro durante a comunicação com o serviço."
         ) from error
 
-    return parse_response(response)
+    content = parse_response(response)
+
+    logger.info("Requisição ao serviço de LLM concluída com sucesso.")
+
+    return content

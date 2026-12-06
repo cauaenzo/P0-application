@@ -41,16 +41,44 @@ A utilização de um modelo de linguagem permite interpretar anotações escrita
 
 ### P0 — Avançado
 
-Ainda não implementado.
+- Configuração externa dos parâmetros de geração do modelo de linguagem.
+- Definição configurável do limite máximo de tokens.
+- Definição configurável da temperatura de geração.
+- Configuração do tempo limite das requisições.
+- Validação dos valores informados para os parâmetros de geração.
+- Implementação de registros de execução utilizando o módulo `logging` da biblioteca padrão do Python.
+- Registro de eventos relevantes durante a execução da aplicação e das requisições ao serviço de LLM.
+- Proteção contra exposição de credenciais, anotações e mensagens potencialmente sensíveis nos registros.
+- Ampliação dos testes automatizados, incluindo verificações do comportamento dos registros de execução.
 
 ## 3. Tecnologias utilizadas
 
 - **Python:** linguagem de programação.
 - **Requests:** realização de requisições HTTP.
 - **Python-dotenv:** carregamento de variáveis de ambiente a partir de arquivos `.env`.
+- **Logging:** registro de eventos e informações relevantes durante a execução.
 - **Unittest:** execução dos testes automatizados.
 - **Unittest.mock:** simulação de componentes externos durante os testes.
-- **NVIDIA NIM:** serviço de inferência utilizado para gerar as respostas do modelo.
+- **NVIDIA NIM:** serviço de inferência utilizado para gerar as respostas do modelo de linguagem.
+
+### Ambiente de desenvolvimento validado
+
+As versões abaixo correspondem ao ambiente virtual utilizado durante o desenvolvimento e a execução dos testes automatizados.
+
+| Componente | Versão |
+|---|---:|
+| Python | 3.14.5 |
+| pip | 26.1.1 |
+| requests | 2.32.5 |
+| python-dotenv | 1.2.1 |
+| certifi | 2026.10.23 |
+| charset-normalizer | 3.5.2 |
+| idna | 3.20 |
+| urllib3 | 2.8.0 |
+
+As dependências diretas da aplicação são `requests` e `python-dotenv`. Os demais pacotes listados são dependências transitivas utilizadas pela biblioteca Requests.
+
+O arquivo `pyproject.toml` declara Python 3.10 ou superior como requisito mínimo. Entretanto, a versão efetivamente utilizada e validada durante o desenvolvimento foi Python 3.14.5.
 
 ## 4. Estrutura do projeto
 
@@ -69,6 +97,7 @@ P0-application/
 ├── tests/
 │   ├── test_config.py
 │   ├── test_llm_client.py
+│   ├── test_logging.py
 │   ├── test_main.py
 │   └── test_organizer.py
 │
@@ -85,13 +114,13 @@ P0-application/
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `main.py` | Captura a entrada do usuário, valida o conteúdo e apresenta o resultado ou mensagens de erro. |
-| `config.py` | Carrega e valida as configurações necessárias para acessar o serviço de LLM. |
-| `llm_client.py` | Prepara e envia requisições, trata falhas de comunicação e interpreta as respostas do modelo. |
+| `main.py` | Captura a entrada do usuário, valida o conteúdo, configura os registros de execução e apresenta o resultado ou mensagens de erro. |
+| `config.py` | Carrega e valida as configurações necessárias para acessar o serviço de LLM, incluindo os parâmetros de geração. |
+| `llm_client.py` | Prepara e envia requisições, trata falhas de comunicação, registra eventos relevantes e interpreta as respostas do modelo. |
 | `organizer.py` | Coordena o processo de organização da anotação. |
 | `prompts.py` | Armazena as instruções utilizadas para orientar o modelo de linguagem. |
 
-A pasta `tests/` contém os testes automatizados organizados conforme as responsabilidades dos módulos da aplicação.
+A pasta `tests/` contém os testes automatizados organizados conforme as responsabilidades dos módulos da aplicação, incluindo verificações específicas para os registros de execução.
 
 ## 5. Requisitos
 
@@ -164,15 +193,30 @@ Configure as seguintes variáveis:
 LLM_API_KEY=nvapi-sua-chave
 LLM_BASE_URL=https://integrate.api.nvidia.com/v1
 LLM_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
+
+LLM_MAX_TOKENS=2048
+LLM_TEMPERATURE=1.0
+LLM_TIMEOUT=60
 ```
 
 ### Variáveis de ambiente
 
-| Variável | Descrição |
-|---|---|
-| `LLM_API_KEY` | Credencial de autenticação para acessar o serviço. |
-| `LLM_BASE_URL` | Endereço-base da API utilizada. |
-| `LLM_MODEL` | Identificação do modelo de linguagem solicitado. |
+| Variável | Descrição | Valor padrão |
+|---|---|---|
+| `LLM_API_KEY` | Credencial de autenticação para acessar o serviço. | Sem valor padrão |
+| `LLM_BASE_URL` | Endereço-base da API utilizada. | Sem valor padrão |
+| `LLM_MODEL` | Identificação do modelo de linguagem solicitado. | Sem valor padrão |
+| `LLM_MAX_TOKENS` | Limite máximo de tokens da geração. | `2048` |
+| `LLM_TEMPERATURE` | Temperatura utilizada na geração das respostas. | `1.0` |
+| `LLM_TIMEOUT` | Tempo limite, em segundos, para as requisições. | `60` |
+
+Os parâmetros de geração possuem as seguintes validações:
+
+- `LLM_MAX_TOKENS`: aceita valores inteiros entre 1 e 131072.
+- `LLM_TEMPERATURE`: aceita valores numéricos finitos entre 0 e 2.
+- `LLM_TIMEOUT`: aceita valores inteiros positivos.
+
+Quando não são informados, os parâmetros de geração utilizam seus respectivos valores padrão.
 
 A credencial deve ser obtida por meio de um provedor autorizado e mantida exclusivamente no arquivo `.env`.
 
@@ -225,7 +269,25 @@ Ações:
 
 A resposta apresentada é ilustrativa. O conteúdo efetivamente produzido depende da interpretação realizada pelo modelo de linguagem.
 
-## 9. Tratamento de erros
+## 9. Registros de execução
+
+A versão Avançada utiliza o módulo `logging`, disponibilizado pela biblioteca padrão do Python, para registrar eventos relevantes durante a execução da aplicação.
+
+Os registros contemplam:
+
+- Início da execução da aplicação.
+- Identificação de entradas vazias.
+- Ocorrência de falhas durante a execução.
+- Envio de requisições ao serviço de LLM.
+- Conclusão bem-sucedida das requisições.
+
+Os registros utilizam o nível INFO para eventos de execução e WARNING para situações que exigem atenção, como entradas vazias. Falhas são registradas no nível ERROR.
+
+Para reduzir o risco de exposição de informações sensíveis, os registros não incluem credenciais, conteúdo das anotações, prompts ou respostas completas do modelo. Nas falhas, é registrado o tipo da exceção, em vez de sua mensagem completa.
+
+As mensagens de erro destinadas ao usuário continuam sendo apresentadas no terminal conforme o tratamento implementado pela aplicação.
+
+## 10. Tratamento de erros
 
 A versão Intermediária amplia o tratamento de falhas para evitar que problemas previsíveis interrompam a aplicação com mensagens técnicas pouco compreensíveis.
 
@@ -237,6 +299,7 @@ Entre os cenários contemplados estão:
 | Credencial ausente | Exibição de mensagem informando a necessidade de configurar `LLM_API_KEY`. |
 | Endereço ausente ou inválido | Exibição de mensagem indicando problema em `LLM_BASE_URL`. |
 | Modelo não configurado | Exibição de mensagem indicando a necessidade de configurar `LLM_MODEL`. |
+| Parâmetros de geração inválidos | Rejeição dos valores que não atendem às validações de configuração. |
 | Credencial inválida | Identificação de erro de autenticação HTTP 401. |
 | Falta de autorização | Identificação de erro HTTP 403. |
 | Modelo ou endpoint não encontrado | Identificação de erro HTTP 404. |
@@ -249,7 +312,7 @@ Entre os cenários contemplados estão:
 
 Os erros esperados são tratados e apresentados ao usuário sem a necessidade de exibir um traceback completo no terminal.
 
-## 10. Testes automatizados
+## 11. Testes automatizados
 
 O projeto utiliza `unittest` para verificar o comportamento dos módulos e `unittest.mock` para simular componentes externos, especialmente as requisições HTTP.
 
@@ -261,44 +324,48 @@ python -m unittest discover -s tests -v
 
 ### Cobertura atual
 
-Os 22 testes automatizados estão distribuídos entre quatro módulos:
+A suíte contém 30 testes automatizados distribuídos entre cinco módulos:
 
-| Arquivo | Quantidade de testes |
-|---|---:|
-| `test_config.py` | 4 |
-| `test_llm_client.py` | 12 |
-| `test_main.py` | 4 |
-| `test_organizer.py` | 2 |
-| **Total** | **22** |
+| Arquivo | Quantidade | Responsabilidade |
+|---|---:|---|
+| `test_config.py` | 8 | Carregamento e validação das configurações. |
+| `test_llm_client.py` | 12 | Preparação das requisições, comunicação e tratamento de respostas e falhas. |
+| `test_logging.py` | 4 | Verificação dos registros de execução e da proteção de informações sensíveis. |
+| `test_main.py` | 4 | Comportamento da interface de terminal e tratamento de erros. |
+| `test_organizer.py` | 2 | Coordenação da organização das anotações. |
+| **Total** | **30** | |
 
 Os testes verificam, entre outros aspectos:
 
 - Carregamento e validação das configurações.
+- Validação dos parâmetros de geração.
 - Preparação dos dados da requisição.
 - Tratamento de erros HTTP.
 - Falhas de conexão e timeout.
 - Interpretação de respostas válidas e inválidas.
 - Rejeição de anotações vazias.
 - Comportamento da interface de terminal diante de erros.
+- Registro dos eventos relevantes da aplicação.
+- Ausência de informações potencialmente sensíveis nos registros.
 
 **Resultado da última execução registrada:**
 
 ```text
-Ran 22 tests
+Ran 30 tests
 
 OK
 ```
 
 Os testes automatizados utilizam simulações e não dependem de chamadas reais à NVIDIA NIM. Portanto, a aprovação da suíte verifica a lógica implementada, mas não garante, isoladamente, a disponibilidade do serviço externo ou a validade de uma credencial real.
 
-É importante distinguir os dois tipos de validação realizados:
+É importante distinguir os dois tipos de validação:
 
 - **Validação real:** a versão Básica foi executada utilizando a integração com a NVIDIA NIM.
-- **Testes simulados:** os 22 testes automatizados da versão Intermediária utilizam mocks para simular respostas e falhas do serviço externo.
+- **Testes simulados:** os 30 testes automatizados da versão Avançada utilizam mocks para simular respostas e falhas do serviço externo.
 
-Assim, os testes automatizados verificam o comportamento da aplicação em diferentes cenários, mas não representam 22 chamadas reais à API.
+Assim, os testes automatizados verificam o comportamento da aplicação em diferentes cenários, mas não representam 30 chamadas reais à API.
 
-## 11. Arquitetura e decisões técnicas
+## 12. Arquitetura e decisões técnicas
 
 A aplicação foi organizada para separar as responsabilidades envolvidas no processamento de uma anotação.
 
@@ -337,7 +404,9 @@ Essa decisão mantém o fluxo de comunicação explícito e permite controlar di
 
 O módulo `config.py` fornece as configurações utilizadas pelo `llm_client.py`, mantendo a responsabilidade de carregamento e validação separada da comunicação com o serviço externo.
 
-## 12. Limitações conhecidas
+O módulo `logging` é utilizado para registrar eventos relevantes sem misturar o conteúdo dos registros com os dados das anotações processadas.
+
+## 13. Limitações conhecidas
 
 Apesar da evolução da estrutura e do tratamento de erros, algumas limitações permanecem:
 
@@ -346,23 +415,22 @@ Apesar da evolução da estrutura e do tratamento de erros, algumas limitações
 - A aplicação depende da disponibilidade do serviço externo.
 - Não existe uma etapa independente de validação semântica para verificar se todas as informações produzidas correspondem fielmente à anotação original.
 - A interface permanece restrita ao terminal.
+- Os testes automatizados simulam a comunicação com o serviço externo e não substituem uma validação de integração com a API real.
 
 Essas limitações podem ser abordadas em etapas futuras do desenvolvimento.
 
-## 13. Demonstrações
+## 14. Demonstrações
 
-A demonstração em vídeo da versão Intermediária será disponibilizada após a gravação e validação da execução correspondente.
+As demonstrações em vídeo das versões Básica, Intermediária e Avançada estão disponíveis nos seguintes links:
 
-A demonstração da versão Básica está disponível em:
+- **Nível Básico:** [Assistir ao vídeo](https://youtu.be/LAK1vtOupLo)
+- **Nível Intermediário:** [Assistir ao vídeo](https://youtu.be/01WqEZIUJuk)
+- **Nível Avançado:** [Assistir ao vídeo](https://youtu.be/KnXyFQ6SzBU)
 
-- **Nível Básico:**  [Assistir ao vídeo](https://youtu.be/LAK1vtOupLo)
-- **Nível Intermediário:**  [Assistir ao vídeo](https://youtu.be/01WqEZIUJuk)
-- **Nível Intermediário:** em desenvolvimento...
-
-## 14. Relatório de execução
+## 15. Relatório de execução
 
 O arquivo `RELATORIO_EXECUCAO.md` apresenta o histórico de desenvolvimento, as decisões técnicas, os testes realizados, as dificuldades encontradas e a utilização de ferramentas de inteligência artificial durante o projeto.
 
-## 15. Licença
+## 16. Licença
 
 Este projeto está disponibilizado sob a licença definida no arquivo `LICENSE`.

@@ -1,4 +1,3 @@
-
 import unittest
 from unittest.mock import Mock, patch
 
@@ -14,17 +13,21 @@ from app.llm_client import (
 
 class TestLLMClient(unittest.TestCase):
 
-    def test_prepare_request(self):
-        config = Mock(
+    def setUp(self):
+        self.config = Mock(
             api_key="chave-de-teste",
-            base_url="https://example.com/v1/",
-            model="modelo-teste"
+            base_url="https://example.com/v1",
+            model="modelo-teste",
+            max_tokens=2048,
+            temperature=1.0,
+            timeout=60,
         )
 
+    def test_prepare_request(self):
         endpoint, headers, payload = prepare_request(
             "Prompt do sistema",
             "Minha anotação",
-            config
+            self.config
         )
 
         self.assertEqual(
@@ -40,15 +43,13 @@ class TestLLMClient(unittest.TestCase):
             payload["messages"][1]["content"],
             "Minha anotação"
         )
+        self.assertEqual(payload["max_tokens"], 2048)
+        self.assertEqual(payload["temperature"], 1.0)
 
     @patch("app.llm_client.load_llm_config")
     @patch("app.llm_client.requests.post")
     def test_successful_response(self, mock_post, mock_config):
-        mock_config.return_value = Mock(
-            api_key="chave-de-teste",
-            base_url="https://example.com/v1",
-            model="modelo-teste"
-        )
+        mock_config.return_value = self.config
 
         mock_response = Mock()
         mock_response.json.return_value = {
@@ -62,16 +63,30 @@ class TestLLMClient(unittest.TestCase):
         result = generate_response("Prompt", "Minha anotação")
 
         self.assertEqual(result, "Nota organizada")
-        mock_post.assert_called_once()
+
+        mock_post.assert_called_once_with(
+            "https://example.com/v1/chat/completions",
+            headers={
+                "Authorization": "Bearer chave-de-teste",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": "modelo-teste",
+                "messages": [
+                    {"role": "system", "content": "Prompt"},
+                    {"role": "user", "content": "Minha anotação"},
+                ],
+                "stream": False,
+                "max_tokens": 2048,
+                "temperature": 1.0,
+            },
+            timeout=60,
+        )
 
     @patch("app.llm_client.load_llm_config")
     @patch("app.llm_client.requests.post")
     def test_invalid_credentials(self, mock_post, mock_config):
-        mock_config.return_value = Mock(
-            api_key="chave-de-teste",
-            base_url="https://example.com/v1",
-            model="modelo-teste"
-        )
+        mock_config.return_value = self.config
 
         response = Mock()
         response.status_code = 401
@@ -95,11 +110,7 @@ class TestLLMClient(unittest.TestCase):
     @patch("app.llm_client.load_llm_config")
     @patch("app.llm_client.requests.post")
     def test_model_unavailable(self, mock_post, mock_config):
-        mock_config.return_value = Mock(
-            api_key="chave-de-teste",
-            base_url="https://example.com/v1",
-            model="modelo-teste"
-        )
+        mock_config.return_value = self.config
 
         response = Mock()
         response.status_code = 404
@@ -114,11 +125,7 @@ class TestLLMClient(unittest.TestCase):
     @patch("app.llm_client.load_llm_config")
     @patch("app.llm_client.requests.post")
     def test_rate_limit(self, mock_post, mock_config):
-        mock_config.return_value = Mock(
-            api_key="chave-de-teste",
-            base_url="https://example.com/v1",
-            model="modelo-teste"
-        )
+        mock_config.return_value = self.config
 
         response = Mock()
         response.status_code = 429
@@ -133,11 +140,7 @@ class TestLLMClient(unittest.TestCase):
     @patch("app.llm_client.load_llm_config")
     @patch("app.llm_client.requests.post")
     def test_server_error(self, mock_post, mock_config):
-        mock_config.return_value = Mock(
-            api_key="chave-de-teste",
-            base_url="https://example.com/v1",
-            model="modelo-teste"
-        )
+        mock_config.return_value = self.config
 
         response = Mock()
         response.status_code = 503
@@ -152,12 +155,7 @@ class TestLLMClient(unittest.TestCase):
     @patch("app.llm_client.load_llm_config")
     @patch("app.llm_client.requests.post")
     def test_timeout(self, mock_post, mock_config):
-        mock_config.return_value = Mock(
-            api_key="chave-de-teste",
-            base_url="https://example.com/v1",
-            model="modelo-teste"
-        )
-
+        mock_config.return_value = self.config
         mock_post.side_effect = requests.exceptions.Timeout
 
         with self.assertRaisesRegex(
@@ -169,12 +167,7 @@ class TestLLMClient(unittest.TestCase):
     @patch("app.llm_client.load_llm_config")
     @patch("app.llm_client.requests.post")
     def test_connection_error(self, mock_post, mock_config):
-        mock_config.return_value = Mock(
-            api_key="chave-de-teste",
-            base_url="https://example.com/v1",
-            model="modelo-teste"
-        )
-
+        mock_config.return_value = self.config
         mock_post.side_effect = requests.exceptions.ConnectionError
 
         with self.assertRaisesRegex(
@@ -186,11 +179,7 @@ class TestLLMClient(unittest.TestCase):
     @patch("app.llm_client.load_llm_config")
     @patch("app.llm_client.requests.post")
     def test_empty_response(self, mock_post, mock_config):
-        mock_config.return_value = Mock(
-            api_key="chave-de-teste",
-            base_url="https://example.com/v1",
-            model="modelo-teste"
-        )
+        mock_config.return_value = self.config
 
         response = Mock()
         response.json.return_value = {
@@ -210,11 +199,7 @@ class TestLLMClient(unittest.TestCase):
     @patch("app.llm_client.load_llm_config")
     @patch("app.llm_client.requests.post")
     def test_unexpected_response(self, mock_post, mock_config):
-        mock_config.return_value = Mock(
-            api_key="chave-de-teste",
-            base_url="https://example.com/v1",
-            model="modelo-teste"
-        )
+        mock_config.return_value = self.config
 
         response = Mock()
         response.json.return_value = {"unexpected": "structure"}
@@ -231,11 +216,7 @@ class TestLLMClient(unittest.TestCase):
         response = Mock()
         response.json.return_value = {
             "choices": [
-                {
-                    "message": {
-                        "content": "  Nota organizada  "
-                    }
-                }
+                {"message": {"content": "  Nota organizada  "}}
             ]
         }
 
